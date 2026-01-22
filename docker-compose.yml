@@ -1,0 +1,79 @@
+# SOC Server Docker Compose Configuration
+# For development and production deployments
+
+version: '3.8'
+
+services:
+  soc-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: soc-server
+    restart: unless-stopped
+    ports:
+      - "${API_PORT:-3000}:3000"
+    environment:
+      - NODE_ENV=production
+      - DISCORD_WEBHOOK_URL=${DISCORD_WEBHOOK_URL}
+      - DISCORD_WEBHOOK_CRITICAL=${DISCORD_WEBHOOK_CRITICAL:-}
+      - DISCORD_WEBHOOK_WARNING=${DISCORD_WEBHOOK_WARNING:-}
+      - DISCORD_WEBHOOK_INFO=${DISCORD_WEBHOOK_INFO:-}
+      - DISCORD_USERNAME=${DISCORD_USERNAME:-SOC Server}
+      - DISCORD_AVATAR_URL=${DISCORD_AVATAR_URL:-}
+      - DISCORD_MENTION_ROLE_ID=${DISCORD_MENTION_ROLE_ID:-}
+      - DISCORD_MENTION_USER_ID=${DISCORD_MENTION_USER_ID:-}
+      - API_PORT=3000
+      - API_HOST=0.0.0.0
+      - API_KEY=${API_KEY}
+      - MONITOR_INTERVAL=${MONITOR_INTERVAL:-60000}
+      - CPU_THRESHOLD_WARNING=${CPU_THRESHOLD_WARNING:-70}
+      - CPU_THRESHOLD_CRITICAL=${CPU_THRESHOLD_CRITICAL:-90}
+      - MEMORY_THRESHOLD_WARNING=${MEMORY_THRESHOLD_WARNING:-75}
+      - MEMORY_THRESHOLD_CRITICAL=${MEMORY_THRESHOLD_CRITICAL:-90}
+      - DISK_THRESHOLD_WARNING=${DISK_THRESHOLD_WARNING:-80}
+      - DISK_THRESHOLD_CRITICAL=${DISK_THRESHOLD_CRITICAL:-95}
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+      - LOG_DIR=/app/logs
+      - ALERT_COOLDOWN=${ALERT_COOLDOWN:-300}
+      - MAX_ALERTS_PER_HOUR=${MAX_ALERTS_PER_HOUR:-50}
+      - TZ=${TZ:-UTC}
+    volumes:
+      # Mount logs directory
+      - soc-logs:/app/logs
+      # Mount auth log for security monitoring (read-only)
+      - /var/log/auth.log:/var/log/auth.log:ro
+      # Mount system files for file integrity monitoring (read-only)
+      - /etc/passwd:/etc/passwd:ro
+      - /etc/shadow:/etc/shadow:ro
+      - /etc/sudoers:/etc/sudoers:ro
+      - /etc/ssh/sshd_config:/etc/ssh/sshd_config:ro
+    networks:
+      - soc-network
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3000/health/live', (r) => process.exit(r.statusCode === 200 ? 0 : 1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    # Resource limits
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.1'
+          memory: 128M
+
+volumes:
+  soc-logs:
+    driver: local
+
+networks:
+  soc-network:
+    driver: bridge
